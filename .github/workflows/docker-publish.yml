@@ -2,7 +2,7 @@ name: Build and Publish Docker Image
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feat/**" ]
     paths-ignore:
       - 'README.md'
       - '.gitignore'
@@ -107,7 +107,16 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create manifest list and push
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          IMAGE_NAME: ${{ matrix.image }}
         run: |
+          if [ "$REF_NAME" = "main" ]; then
+            TAG="latest"
+          else
+            TAG=$(printf '%s' "$REF_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//')
+          fi
+          echo "Publishing ghcr.io/imlollotv/${IMAGE_NAME}:${TAG}"
           cd ${{ runner.temp }}/digests
-          docker buildx imagetools create -t ghcr.io/imlollotv/${{ matrix.image }}:latest \
-            $(printf 'ghcr.io/imlollotv/${{ matrix.image }}@sha256:%s ' *)
+          docker buildx imagetools create -t "ghcr.io/imlollotv/${IMAGE_NAME}:${TAG}" \
+            $(printf "ghcr.io/imlollotv/${IMAGE_NAME}@sha256:%s " *)

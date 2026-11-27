@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0A0F18" />
+    <meta name="color-scheme" content="dark" />
     <title>Bitwarden Backup — Gestione Archivio</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -13,33 +16,48 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Salta al contenuto principale</a>
+
     <!-- Schermata di Login (visibile solo se UI_PASSWORD è impostata) -->
     <main id="login-view" class="login-shell" hidden>
       <section class="login-panel" aria-labelledby="login-title">
         <div class="brand-lockup">
           <span class="brand-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="M12 8v8" />
-              <path d="M8 12h8" />
+              <path d="m9 12 2 2 4-4" />
             </svg>
           </span>
           <div>
-            <h1 id="login-title">Bitwarden Backup</h1>
+            <h1 id="login-title" translate="no">Bitwarden&nbsp;Backup</h1>
             <p class="muted">Accedi per gestire i backup del vault</p>
           </div>
         </div>
 
-        <form id="login-form" class="stack-md">
+        <form id="login-form" class="stack-md" novalidate>
           <div class="field">
             <label for="login-username">Utente</label>
-            <input id="login-username" name="username" type="text" value="admin" autocomplete="username" required />
+            <input
+              id="login-username"
+              name="username"
+              type="text"
+              value="admin"
+              autocomplete="username"
+              spellcheck="false"
+              required
+            />
           </div>
           <div class="field">
             <label for="login-password">Password</label>
-            <input id="login-password" name="password" type="password" autocomplete="current-password" required />
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
           </div>
-          <p id="login-error" class="form-error" role="alert" hidden></p>
+          <p id="login-error" class="form-error" role="alert" aria-live="polite" hidden></p>
           <button type="submit" class="btn btn-primary btn-full" id="login-submit">Accedi</button>
         </form>
       </section>
@@ -51,32 +69,32 @@
         <div class="container topbar-inner">
           <div class="brand-group">
             <span class="brand-mark" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="M9 12l2 2 4-4" />
+                <path d="m9 12 2 2 4-4" />
               </svg>
             </span>
-            <span class="brand-name">Bitwarden Backup</span>
+            <h1 class="brand-name" translate="no">Bitwarden&nbsp;Backup</h1>
             <span id="auth-pill" class="status-pill" hidden></span>
           </div>
 
           <div class="topbar-actions">
-            <button type="button" class="btn btn-ghost" id="btn-refresh" title="Aggiorna lista backup">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button type="button" class="btn btn-ghost" id="btn-refresh" aria-label="Aggiorna elenco backup">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
                 <path d="M21 3v5h-5" />
               </svg>
               <span>Aggiorna</span>
             </button>
             <button type="button" class="btn btn-secondary" id="btn-verify-all">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                 <path d="m9 12 2 2 4-4" />
               </svg>
               <span>Verifica tutti</span>
             </button>
             <button type="button" class="btn btn-primary" id="btn-open-upload">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="17 8 12 3 7 8" />
                 <line x1="12" y1="3" x2="12" y2="15" />
@@ -88,20 +106,20 @@
         </div>
       </header>
 
-      <main class="container workspace">
+      <main id="main-content" class="container workspace" tabindex="-1">
         <!-- Striscia Riepilogo Archivio -->
         <section class="summary-strip" aria-label="Riepilogo archivio">
           <div class="metric">
             <span class="metric-label">Backup archiviati</span>
             <div class="metric-value-row">
               <strong id="stat-total" class="metric-value">0</strong>
-              <span class="metric-sub" id="stat-retention">su 30 max</span>
+              <span class="metric-sub" id="stat-retention">rotazione ultimi 30</span>
             </div>
           </div>
           <div class="metric">
             <span class="metric-label">Spazio occupato</span>
             <div class="metric-value-row">
-              <strong id="stat-size" class="metric-value">0 B</strong>
+              <strong id="stat-size" class="metric-value">0&nbsp;B</strong>
             </div>
           </div>
           <div class="metric">
@@ -124,26 +142,29 @@
         <section class="ledger" aria-label="Elenco backup">
           <div class="ledger-toolbar">
             <div class="search-wrap">
-              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
               <input
                 type="search"
                 id="search-input"
-                placeholder="Cerca per nome file..."
+                name="search"
+                placeholder="Cerca per nome file…"
                 aria-label="Cerca backup per nome file"
+                autocomplete="off"
+                spellcheck="false"
               />
             </div>
 
             <div class="toolbar-controls">
               <div class="segmented" role="group" aria-label="Filtra per formato">
-                <button type="button" class="seg-btn active" data-filter="all">Tutti</button>
-                <button type="button" class="seg-btn" data-filter="encrypted">Crittografati</button>
-                <button type="button" class="seg-btn" data-filter="plain">In chiaro</button>
+                <button type="button" class="seg-btn active" data-filter="all" aria-pressed="true">Tutti</button>
+                <button type="button" class="seg-btn" data-filter="encrypted" aria-pressed="false">Crittografati</button>
+                <button type="button" class="seg-btn" data-filter="plain" aria-pressed="false">In chiaro</button>
               </div>
 
-              <select id="sort-select" class="select-input" aria-label="Ordina backup">
+              <select id="sort-select" name="sort" class="select-input" aria-label="Ordina backup">
                 <option value="date-desc">Più recenti</option>
                 <option value="date-asc">Più vecchi</option>
                 <option value="size-desc">Più grandi</option>
@@ -156,11 +177,11 @@
             <table class="backup-table">
               <thead>
                 <tr>
-                  <th>File</th>
-                  <th>Data</th>
-                  <th class="col-num">Dimensione</th>
-                  <th>Stato</th>
-                  <th class="col-actions">Azioni</th>
+                  <th scope="col">File</th>
+                  <th scope="col">Data</th>
+                  <th scope="col" class="col-num">Dimensione</th>
+                  <th scope="col">Stato</th>
+                  <th scope="col" class="col-actions">Azioni</th>
                 </tr>
               </thead>
               <tbody id="backup-tbody"></tbody>
@@ -169,13 +190,13 @@
 
           <div id="empty-state" class="empty-state" hidden>
             <div class="empty-icon" aria-hidden="true">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
               </svg>
             </div>
             <h2 id="empty-title">Nessun backup trovato</h2>
             <p id="empty-description">
-              Quando il servizio <code>bitwarden-backup</code> completa un export, i file compaiono qui automaticamente.
+              Quando il servizio <code translate="no">bitwarden-backup</code> completa un export, i file compaiono qui automaticamente.
             </p>
             <button type="button" class="btn btn-primary" id="btn-empty-upload">Carica un backup</button>
           </div>
@@ -188,11 +209,11 @@
       <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
         <header class="drawer-header">
           <div class="drawer-title-group">
-            <h2 id="drawer-title" class="mono">backup.json</h2>
+            <h2 id="drawer-title" class="mono" translate="no">backup.json</h2>
             <p id="drawer-subtitle" class="muted"></p>
           </div>
-          <button type="button" class="icon-btn" id="btn-close-drawer" aria-label="Chiudi pannello">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button type="button" class="icon-btn" id="btn-close-drawer" aria-label="Chiudi pannello di ispezione">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -203,26 +224,28 @@
           <!-- Pannello Decrittografia (per .json.enc) -->
           <section id="decrypt-panel" class="decrypt-box" hidden>
             <p class="decrypt-intro">
-              Questo backup è protetto con <strong>AES-256-CBC (PBKDF2)</strong>. Inserisci la chiave di crittografia per ispezionare il vault o scaricare la copia in chiaro. La chiave non viene salvata nel browser.
+              Questo backup è protetto con <strong translate="no">AES-256-CBC (PBKDF2)</strong>. Inserisci la chiave di crittografia per ispezionare il vault o scaricare la copia in chiaro. La chiave non viene salvata nel browser.
             </p>
 
-            <form id="decrypt-form" class="stack-md">
+            <form id="decrypt-form" class="stack-md" novalidate>
               <label id="default-key-toggle" class="checkbox-row" hidden>
-                <input type="checkbox" id="use-default-key" />
-                <span>Usa la <code>ENCRYPTION_KEY</code> configurata nel container</span>
+                <input type="checkbox" id="use-default-key" name="useDefaultKey" />
+                <span>Usa la <code translate="no">ENCRYPTION_KEY</code> configurata nel container</span>
               </label>
 
               <div class="field" id="manual-key-field">
                 <label for="decrypt-key-input">Chiave di crittografia</label>
                 <input
                   id="decrypt-key-input"
+                  name="encryptionKey"
                   type="password"
-                  placeholder="Inserisci ENCRYPTION_KEY"
+                  placeholder="Inserisci la chiave di crittografia…"
                   autocomplete="off"
+                  spellcheck="false"
                 />
               </div>
 
-              <p id="decrypt-error" class="form-error" role="alert" hidden></p>
+              <p id="decrypt-error" class="form-error" role="alert" aria-live="polite" hidden></p>
 
               <div class="btn-row">
                 <button type="submit" class="btn btn-primary" data-mode="inspect" id="btn-decrypt-inspect">
@@ -236,9 +259,9 @@
           </section>
 
           <!-- Stato caricamento -->
-          <div id="inspector-loading" class="loading-state" hidden>
+          <div id="inspector-loading" class="loading-state" role="status" aria-live="polite" hidden>
             <span class="spinner" aria-hidden="true"></span>
-            <span>Lettura del vault in corso...</span>
+            <span>Lettura del vault in corso…</span>
           </div>
 
           <!-- Risultato Ispezione Vault -->
@@ -249,10 +272,13 @@
               <input
                 type="search"
                 id="vault-search"
-                placeholder="Filtra elementi (nome, utente, URL)..."
+                name="vaultSearch"
+                placeholder="Filtra elementi (nome, utente, URL)…"
                 aria-label="Filtra elementi del vault"
+                autocomplete="off"
+                spellcheck="false"
               />
-              <select id="vault-type-filter" class="select-input" aria-label="Filtra per tipo">
+              <select id="vault-type-filter" name="vaultType" class="select-input" aria-label="Filtra per tipo">
                 <option value="all">Tutti i tipi</option>
                 <option value="1">Login</option>
                 <option value="2">Note sicure</option>
@@ -272,14 +298,14 @@
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
         <header class="modal-header">
           <h2 id="upload-modal-title">Carica backup</h2>
-          <button type="button" class="icon-btn" data-close-modal="upload-modal" aria-label="Chiudi">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button type="button" class="icon-btn" data-close-modal="upload-modal" aria-label="Chiudi finestra di caricamento">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
         </header>
-        <form id="upload-form" class="modal-body stack-md">
+        <form id="upload-form" class="modal-body stack-md" novalidate>
           <div class="field">
             <label for="upload-file">File di backup (.json oppure .json.enc)</label>
             <input id="upload-file" name="file" type="file" accept=".json,.enc" required />
@@ -292,10 +318,10 @@
             <input type="checkbox" id="upload-overwrite" name="overwrite" />
             <span>Sovrascrivi se esiste già un file con lo stesso nome</span>
           </label>
-          <p id="upload-error" class="form-error" role="alert" hidden></p>
+          <p id="upload-error" class="form-error" role="alert" aria-live="polite" hidden></p>
           <div class="modal-footer">
             <button type="button" class="btn btn-ghost" data-close-modal="upload-modal">Annulla</button>
-            <button type="submit" class="btn btn-primary" id="upload-submit">Carica nell'archivio</button>
+            <button type="submit" class="btn btn-primary" id="upload-submit">Carica nell’archivio</button>
           </div>
         </form>
       </div>
@@ -306,8 +332,8 @@
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
         <header class="modal-header">
           <h2 id="delete-modal-title">Elimina backup</h2>
-          <button type="button" class="icon-btn" data-close-modal="delete-modal" aria-label="Chiudi">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button type="button" class="icon-btn" data-close-modal="delete-modal" aria-label="Chiudi finestra di conferma">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -315,10 +341,10 @@
         </header>
         <div class="modal-body stack-md">
           <p>
-            Stai per eliminare definitivamente <strong id="delete-filename" class="mono"></strong>.
+            Stai per eliminare definitivamente <strong id="delete-filename" class="mono" translate="no"></strong>.
             <span id="delete-checksum-note"></span>
           </p>
-          <p class="muted">L'operazione non può essere annullata.</p>
+          <p class="muted">L’operazione non può essere annullata.</p>
           <div class="modal-footer">
             <button type="button" class="btn btn-ghost" data-close-modal="delete-modal">Annulla</button>
             <button type="button" class="btn btn-danger" id="confirm-delete-btn">Elimina backup</button>

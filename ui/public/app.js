@@ -1,17 +1,51 @@
+// Cached formatters (Intl.* & js-cache-function-results)
+const LOCALE = navigator.languages?.[0] || "it-IT";
+
+const dateTimeFormatter = new Intl.DateTimeFormat(LOCALE, {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+const intFormatter = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+const decimalFormatter = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+const relativeFormatter = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
+
+const VALID_FILTERS = new Set(["all", "encrypted", "plain"]);
+const VALID_SORTS = new Set(["date-desc", "date-asc", "size-desc", "name-asc"]);
+
+function readInitialUrlState() {
+  const params = new URLSearchParams(window.location.search);
+  const filter = params.get("filter");
+  const sort = params.get("sort");
+  const search = params.get("q") || "";
+  return {
+    filter: filter && VALID_FILTERS.has(filter) ? filter : "all",
+    sort: sort && VALID_SORTS.has(sort) ? sort : "date-desc",
+    search,
+  };
+}
+
+const initialUrl = readInitialUrlState();
+
 const state = {
   authEnabled: false,
   authenticated: false,
   username: null,
   hasDefaultEncryptionKey: false,
   backups: [],
+  backupsByName: new Map(), // O(1) lookup (js-index-maps)
   summary: null,
   checksums: new Map(),
-  filter: "all",
-  sort: "date-desc",
-  search: "",
+  filter: initialUrl.filter,
+  sort: initialUrl.sort,
+  search: initialUrl.search,
   activeBackup: null,
   activeInspection: null,
   pendingDelete: null,
+  lastFocusedEl: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -83,8 +117,18 @@ const els = {
   toastRegion: $("toast-region"),
 };
 
+function syncUrlState() {
+  const params = new URLSearchParams();
+  if (state.search.trim()) params.set("q", state.search.trim());
+  if (state.filter !== "all") params.set("filter", state.filter);
+  if (state.sort !== "date-desc") params.set("sort", state.sort);
+  const query = params.toString();
+  const nextUrl = query ? `${window.location.pathname}?${query}` : window.location.pathname;
+  window.history.replaceState(null, "", nextUrl);
+}
+
 function formatBytes(bytes) {
-  if (!bytes) return "0 B";
+  if (!bytes) return "0\u00A0B";
   const units = ["B", "KB", "MB", "GB"];
   let value = bytes;
   let idx = 0;
@@ -92,31 +136,26 @@ function formatBytes(bytes) {
     value /= 1024;
     idx++;
   }
-  return `${value.toLocaleString("it-IT", { maximumFractionDigits: idx === 0 ? 0 : 1 })} ${units[idx]}`;
+  const formatted = idx === 0 ? intFormatter.format(value) : decimalFormatter.format(value);
+  return `${formatted}\u00A0${units[idx]}`;
 }
 
 function formatDateTime(iso) {
   if (!iso) return "—";
-  const d = new Date(iso);
-  return d.toLocaleString("it-IT", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return dateTimeFormatter.format(new Date(iso));
 }
 
 function formatRelative(iso) {
   if (!iso) return "—";
-  const diffSec = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  if (diffSec < 60) return "Pochi secondi fa";
+  const diffSec = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
+  const absSec = Math.abs(diffSec);
+  if (absSec < 60) return relativeFormatter.format(diffSec, "second");
   const diffMin = Math.round(diffSec / 60);
-  if (diffMin < 60) return `${diffMin} min fa`;
+  if (Math.abs(diffMin) < 60) return relativeFormatter.format(diffMin, "minute");
   const diffHours = Math.round(diffMin / 60);
-  if (diffHours < 24) return `${diffHours} ${diffHours === 1 ? "ora" : "ore"} fa`;
+  if (Math.abs(diffHours) < 24) return relativeFormatter.format(diffHours, "hour");
   const diffDays = Math.round(diffHours / 24);
-  if (diffDays < 30) return `${diffDays} ${diffDays === 1 ? "giorno" : "giorni"} fa`;
+  if (Math.abs(diffDays) < 30) return relativeFormatter.format(diffDays, "day");
   return formatDateTime(iso);
 }
 
@@ -139,21 +178,40 @@ function showToast(message, variant = "info") {
   }, 3600);
 }
 
+function restoreFocus() {
+  if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === "function") {
+    state.lastFocusedEl.focus();
+  }
+  state.lastFocusedEl = null;
+}
+
 async function apiFetch(url, options = {}) {
   const res = await fetch(url, options);
   if (res.status === 401 && !url.startsWith("/api/auth/")) {
     state.authenticated = false;
     renderAuthGate();
-    throw new Error("Sessione scaduta: effettua nuovamente l'accesso");
+    throw new Error("Sessione scaduta: effettua nuovamente l’accesso");
   }
   return res;
+}
+
+function applyInitialControls() {
+  els.searchInput.value = state.search;
+  els.sortSelect.value = state.sort;
+  document.querySelectorAll(".seg-btn").forEach((btn) => {
+    const isActive = btn.dataset.filter === state.filter;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+  });
 }
 
 function renderAuthGate() {
   if (state.authEnabled && !state.authenticated) {
     els.appView.hidden = true;
     els.loginView.hidden = false;
-    els.loginPassword.focus();
+    if (window.matchMedia("(pointer: fine)").matches) {
+      els.loginPassword.focus();
+    }
   } else {
     els.loginView.hidden = true;
     els.appView.hidden = false;
@@ -188,6 +246,7 @@ async function loadBackups() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Errore nel caricamento dei backup");
     state.backups = data.backups || [];
+    state.backupsByName = new Map(state.backups.map((b) => [b.filename, b]));
     state.summary = data.summary || null;
     state.hasDefaultEncryptionKey = Boolean(data.hasDefaultEncryptionKey);
     renderSummary();
@@ -200,7 +259,7 @@ async function loadBackups() {
 function renderSummary() {
   const s = state.summary;
   if (!s) return;
-  els.statTotal.textContent = String(s.totalCount);
+  els.statTotal.textContent = intFormatter.format(s.totalCount);
   els.statRetention.textContent = `rotazione ultimi ${s.retentionLimit}`;
   els.statSize.textContent = formatBytes(s.totalSize);
 
@@ -217,21 +276,22 @@ function renderSummary() {
     els.statEncryptionDetail.textContent = "Nessun backup";
   } else {
     const pct = Math.round((s.encryptedCount / s.totalCount) * 100);
-    els.statEncryption.textContent = `${pct}% AES-256`;
+    els.statEncryption.textContent = `${pct}%\u00A0AES-256`;
     els.statEncryptionDetail.textContent = `${s.encryptedCount} crittografati · ${s.plaintextCount} in chiaro`;
   }
 }
 
 function getFilteredBackups() {
   const q = state.search.trim().toLowerCase();
-  let list = state.backups.filter((b) => {
-    if (state.filter === "encrypted" && !b.encrypted) return false;
-    if (state.filter === "plain" && b.encrypted) return false;
-    if (q && !b.filename.toLowerCase().includes(q)) return false;
-    return true;
-  });
+  const filtered = [];
+  for (const b of state.backups) {
+    if (state.filter === "encrypted" && !b.encrypted) continue;
+    if (state.filter === "plain" && b.encrypted) continue;
+    if (q && !b.filename.toLowerCase().includes(q)) continue;
+    filtered.push(b);
+  }
 
-  list = [...list].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     switch (state.sort) {
       case "date-asc":
         return new Date(a.mtime).getTime() - new Date(b.mtime).getTime();
@@ -244,8 +304,6 @@ function getFilteredBackups() {
         return new Date(b.mtime).getTime() - new Date(a.mtime).getTime();
     }
   });
-
-  return list;
 }
 
 function renderChecksumBadge(backup) {
@@ -275,12 +333,12 @@ function renderTable() {
     els.emptyState.hidden = false;
     if (state.backups.length > 0) {
       els.emptyTitle.textContent = "Nessun backup corrisponde ai filtri";
-      els.emptyDescription.textContent = "Prova a modificare la ricerca o il filtro sul formato.";
+      els.emptyDescription.textContent = "Modifica la ricerca o il filtro sul formato per vedere gli altri file.";
       els.btnEmptyUpload.hidden = true;
     } else {
       els.emptyTitle.textContent = "Nessun backup presente";
       els.emptyDescription.innerHTML =
-        "Quando il servizio <code>bitwarden-backup</code> completa un export, i file compaiono qui automaticamente.";
+        'Quando il servizio <code translate="no">bitwarden-backup</code> completa un export, i file compaiono qui automaticamente.';
       els.btnEmptyUpload.hidden = false;
     }
     return;
@@ -296,12 +354,13 @@ function renderTable() {
         : `<span class="badge badge-plain">JSON in chiaro</span>`;
       const checksumBadge = renderChecksumBadge(b);
       const encodedName = encodeURIComponent(b.filename);
+      const safeName = escapeHtml(b.filename);
 
       return `
         <tr>
           <td>
             <div class="file-cell">
-              <span class="file-name">${escapeHtml(b.filename)}</span>
+              <span class="file-name" translate="no">${safeName}</span>
               <span class="file-meta">${escapeHtml(formatRelative(b.mtime))}</span>
             </div>
           </td>
@@ -312,31 +371,31 @@ function renderTable() {
           </td>
           <td class="col-actions">
             <div class="row-actions">
-              <button type="button" class="icon-btn" data-action="inspect" data-file="${escapeHtml(b.filename)}" title="Ispeziona contenuto">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <button type="button" class="icon-btn" data-action="inspect" data-file="${safeName}" aria-label="Ispeziona ${safeName}" title="Ispeziona contenuto">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                   <circle cx="12" cy="12" r="3" />
                 </svg>
               </button>
               ${
                 b.hasChecksum
-                  ? `<button type="button" class="icon-btn" data-action="verify" data-file="${escapeHtml(b.filename)}" title="Verifica integrità SHA-256">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  ? `<button type="button" class="icon-btn" data-action="verify" data-file="${safeName}" aria-label="Verifica integrità SHA-256 di ${safeName}" title="Verifica integrità SHA-256">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                         <path d="m9 12 2 2 4-4" />
                       </svg>
                     </button>`
                   : ""
               }
-              <a class="icon-btn" href="/api/backups/${encodedName}/download" title="Scarica file">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <a class="icon-btn" href="/api/backups/${encodedName}/download" aria-label="Scarica ${safeName}" title="Scarica file">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                   <polyline points="7 10 12 15 17 10" />
                   <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
               </a>
-              <button type="button" class="icon-btn danger" data-action="delete" data-file="${escapeHtml(b.filename)}" title="Elimina backup">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <button type="button" class="icon-btn danger" data-action="delete" data-file="${safeName}" aria-label="Elimina ${safeName}" title="Elimina backup">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <polyline points="3 6 5 6 21 6" />
                   <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
                   <path d="M10 11v6" />
@@ -352,6 +411,7 @@ function renderTable() {
 }
 
 async function verifyChecksums(filename = null) {
+  els.btnVerifyAll.disabled = true;
   try {
     const res = await apiFetch("/api/backups/verify", {
       method: "POST",
@@ -372,8 +432,13 @@ async function verifyChecksums(filename = null) {
       return;
     }
 
-    const valid = results.filter((r) => r.status === "valid").length;
-    const mismatch = results.filter((r) => r.status === "mismatch").length;
+    let valid = 0;
+    let mismatch = 0;
+    for (const r of results) {
+      if (r.status === "valid") valid++;
+      else if (r.status === "mismatch") mismatch++;
+    }
+
     if (mismatch > 0) {
       showToast(`${mismatch} backup con hash non corrispondente!`, "error");
     } else if (filename) {
@@ -384,11 +449,14 @@ async function verifyChecksums(filename = null) {
     }
   } catch (err) {
     showToast(err.message, "error");
+  } finally {
+    els.btnVerifyAll.disabled = false;
   }
 }
 
 /* Vault Inspector Drawer */
 function openDrawer(backup) {
+  state.lastFocusedEl = document.activeElement;
   state.activeBackup = backup;
   state.activeInspection = null;
   els.drawerTitle.textContent = backup.filename;
@@ -406,11 +474,14 @@ function openDrawer(backup) {
     els.defaultKeyToggle.hidden = !state.hasDefaultEncryptionKey;
     els.useDefaultKey.checked = state.hasDefaultEncryptionKey;
     els.manualKeyField.hidden = state.hasDefaultEncryptionKey;
-    if (!state.hasDefaultEncryptionKey) {
+    if (!state.hasDefaultEncryptionKey && window.matchMedia("(pointer: fine)").matches) {
       els.decryptKeyInput.focus();
+    } else {
+      els.btnCloseDrawer.focus();
     }
   } else {
     els.decryptPanel.hidden = true;
+    els.btnCloseDrawer.focus();
     inspectPlaintext(backup.filename);
   }
 }
@@ -420,6 +491,7 @@ function closeDrawer() {
   state.activeBackup = null;
   state.activeInspection = null;
   els.decryptKeyInput.value = "";
+  restoreFocus();
 }
 
 async function inspectPlaintext(filename) {
@@ -444,14 +516,19 @@ async function runDecrypt(mode) {
   const key = els.decryptKeyInput.value;
 
   if (!useDefaultKey && !key) {
-    els.decryptError.textContent = "Inserisci la chiave di crittografia.";
+    els.decryptError.textContent = "Inserisci la chiave di crittografia per procedere.";
     els.decryptError.hidden = false;
+    els.decryptKeyInput.focus();
     return;
   }
 
   els.decryptError.hidden = true;
   els.btnDecryptInspect.disabled = true;
   els.btnDecryptDownload.disabled = true;
+  const prevInspectText = els.btnDecryptInspect.textContent;
+  const prevDownloadText = els.btnDecryptDownload.textContent;
+  if (mode === "inspect") els.btnDecryptInspect.textContent = "Decrittografia…";
+  else els.btnDecryptDownload.textContent = "Preparazione…";
 
   try {
     const res = await apiFetch(`/api/backups/${encodeURIComponent(state.activeBackup.filename)}/decrypt`, {
@@ -486,9 +563,12 @@ async function runDecrypt(mode) {
   } catch (err) {
     els.decryptError.textContent = err.message;
     els.decryptError.hidden = false;
+    if (!useDefaultKey) els.decryptKeyInput.focus();
   } finally {
     els.btnDecryptInspect.disabled = false;
     els.btnDecryptDownload.disabled = false;
+    els.btnDecryptInspect.textContent = prevInspectText;
+    els.btnDecryptDownload.textContent = prevDownloadText;
   }
 }
 
@@ -498,11 +578,11 @@ function renderInspection() {
   els.inspectorPanel.hidden = false;
 
   els.vaultStats.innerHTML = `
-    <span class="vault-stat-chip"><strong>${ins.itemCount}</strong> elementi</span>
-    <span class="vault-stat-chip"><strong>${ins.countsByType.login}</strong> login</span>
-    <span class="vault-stat-chip"><strong>${ins.countsByType.note}</strong> note</span>
-    <span class="vault-stat-chip"><strong>${ins.countsByType.card}</strong> carte</span>
-    <span class="vault-stat-chip"><strong>${ins.folderCount}</strong> cartelle</span>
+    <span class="vault-stat-chip"><strong>${intFormatter.format(ins.itemCount)}</strong> elementi</span>
+    <span class="vault-stat-chip"><strong>${intFormatter.format(ins.countsByType.login)}</strong> login</span>
+    <span class="vault-stat-chip"><strong>${intFormatter.format(ins.countsByType.note)}</strong> note</span>
+    <span class="vault-stat-chip"><strong>${intFormatter.format(ins.countsByType.card)}</strong> carte</span>
+    <span class="vault-stat-chip"><strong>${intFormatter.format(ins.folderCount)}</strong> cartelle</span>
   `;
 
   renderVaultItems();
@@ -515,30 +595,36 @@ function renderVaultItems() {
   const q = els.vaultSearch.value.trim().toLowerCase();
   const typeFilter = els.vaultTypeFilter.value;
 
-  const items = ins.items.filter((it) => {
-    if (typeFilter !== "all" && String(it.type) !== typeFilter) return false;
-    if (!q) return true;
-    const haystack = [it.name, it.username, it.folderName, ...(it.uris || [])].filter(Boolean).join(" ").toLowerCase();
-    return haystack.includes(q);
-  });
+  const items = [];
+  for (const it of ins.items) {
+    if (typeFilter !== "all" && String(it.type) !== typeFilter) continue;
+    if (q) {
+      const haystack = [it.name, it.username, it.folderName, ...(it.uris || [])].filter(Boolean).join(" ").toLowerCase();
+      if (!haystack.includes(q)) continue;
+    }
+    items.push(it);
+  }
 
   if (items.length === 0) {
     els.vaultItemsList.innerHTML = `<div class="vault-item muted">Nessun elemento corrisponde al filtro.</div>`;
+    els.vaultItemsList._renderedItems = [];
     return;
   }
 
   els.vaultItemsList.innerHTML = items
     .map((it, idx) => {
       const folderBadge = it.folderName ? `<span class="badge badge-neutral">${escapeHtml(it.folderName)}</span>` : "";
-      const totpBadge = it.totp ? `<span class="badge badge-ok">2FA</span>` : "";
-      const uriText = it.uris[0] ? `<span>${escapeHtml(it.uris[0])}</span>` : "";
-      const cardText = it.cardLast4 ? `<span>${escapeHtml(it.cardBrand || "Carta")} •••• ${escapeHtml(it.cardLast4)}</span>` : "";
+      const totpBadge = it.totp ? `<span class="badge badge-ok" translate="no">2FA</span>` : "";
+      const uriText = it.uris[0] ? `<span translate="no">${escapeHtml(it.uris[0])}</span>` : "";
+      const cardText = it.cardLast4
+        ? `<span>${escapeHtml(it.cardBrand || "Carta")} •••• ${escapeHtml(it.cardLast4)}</span>`
+        : "";
 
       const passwordHtml = it.password
         ? `<span class="secret-inline">
-            <span class="mono" data-secret-val="${idx}">••••••••••••</span>
-            <button type="button" data-reveal-idx="${idx}">Mostra</button>
-            <button type="button" data-copy-idx="${idx}">Copia</button>
+            <span class="mono" data-secret-val="${idx}" translate="no">••••••••••••</span>
+            <button type="button" data-reveal-idx="${idx}" aria-label="Mostra password di ${escapeHtml(it.name)}">Mostra</button>
+            <button type="button" data-copy-idx="${idx}" aria-label="Copia password di ${escapeHtml(it.name)}">Copia</button>
           </span>`
         : "";
 
@@ -553,7 +639,7 @@ function renderVaultItems() {
             </div>
           </div>
           <div class="vault-item-details">
-            ${it.username ? `<span class="mono">${escapeHtml(it.username)}</span>` : ""}
+            ${it.username ? `<span class="mono" translate="no">${escapeHtml(it.username)}</span>` : ""}
             ${passwordHtml}
             ${cardText}
             ${uriText}
@@ -563,17 +649,21 @@ function renderVaultItems() {
     })
     .join("");
 
-  // Conserva riferimento agli elementi filtrati per reveal/copy
   els.vaultItemsList._renderedItems = items;
 }
 
 /* Modali */
 function openModal(id) {
-  $(id).hidden = false;
+  state.lastFocusedEl = document.activeElement;
+  const modal = $(id);
+  modal.hidden = false;
+  const firstFocusable = modal.querySelector("input, button:not([data-close-modal])");
+  if (firstFocusable) firstFocusable.focus();
 }
 
 function closeModal(id) {
   $(id).hidden = true;
+  restoreFocus();
 }
 
 function openDeleteModal(backup) {
@@ -589,7 +679,21 @@ function openDeleteModal(backup) {
 els.loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   els.loginError.hidden = true;
+  if (!els.loginUsername.value.trim()) {
+    els.loginError.textContent = "Inserisci il nome utente.";
+    els.loginError.hidden = false;
+    els.loginUsername.focus();
+    return;
+  }
+  if (!els.loginPassword.value) {
+    els.loginError.textContent = "Inserisci la password.";
+    els.loginError.hidden = false;
+    els.loginPassword.focus();
+    return;
+  }
+
   els.loginSubmit.disabled = true;
+  els.loginSubmit.textContent = "Accesso in corso…";
   try {
     const res = await fetch("/api/auth/login", {
       method: "POST",
@@ -609,8 +713,10 @@ els.loginForm.addEventListener("submit", async (e) => {
   } catch (err) {
     els.loginError.textContent = err.message;
     els.loginError.hidden = false;
+    els.loginPassword.focus();
   } finally {
     els.loginSubmit.disabled = false;
+    els.loginSubmit.textContent = "Accedi";
   }
 });
 
@@ -641,19 +747,26 @@ els.btnEmptyUpload.addEventListener("click", () => {
 
 els.searchInput.addEventListener("input", (e) => {
   state.search = e.target.value;
+  syncUrlState();
   renderTable();
 });
 
 els.sortSelect.addEventListener("change", (e) => {
   state.sort = e.target.value;
+  syncUrlState();
   renderTable();
 });
 
 document.querySelectorAll(".seg-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.remove("active");
+      b.setAttribute("aria-pressed", "false");
+    });
     btn.classList.add("active");
+    btn.setAttribute("aria-pressed", "true");
     state.filter = btn.dataset.filter;
+    syncUrlState();
     renderTable();
   });
 });
@@ -662,7 +775,7 @@ els.backupTbody.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
   const filename = btn.dataset.file;
-  const backup = state.backups.find((b) => b.filename === filename);
+  const backup = state.backupsByName.get(filename);
   if (!backup) return;
 
   if (btn.dataset.action === "inspect") openDrawer(backup);
@@ -702,10 +815,12 @@ els.vaultItemsList.addEventListener("click", async (e) => {
       valEl.textContent = "••••••••••••";
       revealBtn.textContent = "Mostra";
       revealBtn.dataset.revealed = "false";
+      revealBtn.setAttribute("aria-label", `Mostra password di ${item.name}`);
     } else {
       valEl.textContent = item.password || "";
       revealBtn.textContent = "Nascondi";
       revealBtn.dataset.revealed = "true";
+      revealBtn.setAttribute("aria-label", `Nascondi password di ${item.name}`);
     }
     return;
   }
@@ -727,10 +842,16 @@ els.vaultItemsList.addEventListener("click", async (e) => {
 els.uploadForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const file = els.uploadFile.files?.[0];
-  if (!file) return;
+  if (!file) {
+    els.uploadError.textContent = "Seleziona un file .json o .json.enc da caricare.";
+    els.uploadError.hidden = false;
+    els.uploadFile.focus();
+    return;
+  }
 
   els.uploadError.hidden = true;
   els.uploadSubmit.disabled = true;
+  els.uploadSubmit.textContent = "Caricamento…";
 
   const formData = new FormData();
   formData.append("file", file);
@@ -749,13 +870,14 @@ els.uploadForm.addEventListener("submit", async (e) => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Caricamento fallito");
     closeModal("upload-modal");
-    showToast(`Backup "${data.uploaded}" caricato`, "ok");
+    showToast(`Backup “${data.uploaded}” caricato`, "ok");
     await loadBackups();
   } catch (err) {
     els.uploadError.textContent = err.message;
     els.uploadError.hidden = false;
   } finally {
     els.uploadSubmit.disabled = false;
+    els.uploadSubmit.textContent = "Carica nell’archivio";
   }
 });
 
@@ -763,6 +885,7 @@ els.confirmDeleteBtn.addEventListener("click", async () => {
   if (!state.pendingDelete) return;
   const filename = state.pendingDelete.filename;
   els.confirmDeleteBtn.disabled = true;
+  els.confirmDeleteBtn.textContent = "Eliminazione…";
   try {
     const res = await apiFetch(`/api/backups/${encodeURIComponent(filename)}`, {
       method: "DELETE",
@@ -771,12 +894,13 @@ els.confirmDeleteBtn.addEventListener("click", async () => {
     if (!res.ok) throw new Error(data.error || "Eliminazione fallita");
     state.checksums.delete(filename);
     closeModal("delete-modal");
-    showToast(`Backup "${filename}" eliminato`, "ok");
+    showToast(`Backup “${filename}” eliminato`, "ok");
     await loadBackups();
   } catch (err) {
     showToast(err.message, "error");
   } finally {
     els.confirmDeleteBtn.disabled = false;
+    els.confirmDeleteBtn.textContent = "Elimina backup";
     state.pendingDelete = null;
   }
 });
@@ -787,7 +911,7 @@ document.querySelectorAll("[data-close-modal]").forEach((btn) => {
 
 [els.uploadModal, els.deleteModal].forEach((backdrop) => {
   backdrop.addEventListener("click", (e) => {
-    if (e.target === backdrop) backdrop.hidden = true;
+    if (e.target === backdrop) closeModal(backdrop.id);
   });
 });
 
@@ -799,4 +923,5 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+applyInitialControls();
 checkAuth();

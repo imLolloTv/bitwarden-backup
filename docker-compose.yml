@@ -1,6 +1,7 @@
-﻿services:
+services:
   bitwarden-backup:
     image: ghcr.io/imlollotv/bitwarden-backup:latest
+    build: .
     container_name: bitwarden-backup
     restart: no
     environment:
@@ -14,6 +15,24 @@
       BW_PASSWORD: ${BW_PASSWORD:-}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       WEBHOOK_URL: ${WEBHOOK_URL:-}
+    volumes:
+      - data:/backups
+    security_opt:
+      - no-new-privileges:true
+
+  bitwarden-backup-ui:
+    image: ghcr.io/imlollotv/bitwarden-backup-ui:latest
+    build: ./ui
+    container_name: bitwarden-backup-ui
+    restart: unless-stopped
+    ports:
+      - "${UI_PORT:-3000}:3000"
+    environment:
+      BACKUPS_DIR: /backups
+      UI_USERNAME: ${UI_USERNAME:-admin}
+      UI_PASSWORD: ${UI_PASSWORD:-}
+      UI_SESSION_SECRET: ${UI_SESSION_SECRET:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
     volumes:
       - data:/backups
     security_opt:

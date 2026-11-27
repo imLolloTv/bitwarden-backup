@@ -11,6 +11,7 @@ Backup automatico e sicuro del vault Bitwarden in container Docker, con crittogr
 - **Password master da Secrets Manager** — nessuna password in chiaro nel file `.env`
 - **Rotazione automatica** degli ultimi 30 backup con eliminazione dei più vecchi
 - **Server self-hosted** supportato tramite variabile `BW_SERVER`
+- **Web UI di gestione backup** (`bitwarden-backup-ui`) per consultare l'archivio, verificare l'integrità SHA-256, scaricare, caricare, eliminare e ispezionare/decrittografare i backup AES-256
 
 ## Variabili d'ambiente
 
@@ -24,6 +25,10 @@ Backup automatico e sicuro del vault Bitwarden in container Docker, con crittogr
 | `BW_SERVER` | No | URL del server Bitwarden (default: `https://vault.bitwarden.com`) |
 | `ENCRYPTION_KEY` | No | Chiave per crittografia AES-256 del backup (se omessa, backup in chiaro) |
 | `WEBHOOK_URL` | No | URL del webhook per notifiche (POST JSON con `status`, `message`, `date`) |
+| `UI_PORT` | No | Porta host della Web UI (default: `3000`) |
+| `UI_USERNAME` | No | Utente per accedere alla Web UI (default: `admin`) |
+| `UI_PASSWORD` | No | Password per proteggere la Web UI (se vuota, accesso libero) |
+| `UI_SESSION_SECRET` | No | Chiave per firmare i cookie di sessione della UI (generata casualmente all'avvio se omessa) |
 
 ## Setup
 
@@ -35,7 +40,7 @@ Backup automatico e sicuro del vault Bitwarden in container Docker, con crittogr
 4. Nel Project, crea un **Secret**: Key = libera (es. `MASTER_PASSWORD`), Value = la tua master password
 5. Copia l'**UUID** del Secret (visibile nella lista secrets)
 
-### 2. Configura il container
+### 2. Configura i container
 
 ```bash
 cp .env.example .env
@@ -43,7 +48,11 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Il container esegue il backup, si ferma e Docker lo riavvia secondo la policy `restart: unless-stopped`.
+Il compose avvia:
+- `bitwarden-backup`: esegue il backup nel volume condiviso `data:/backups` ed esce (`restart: no`). Per eseguire manualmente un nuovo backup: `docker compose run --rm bitwarden-backup`.
+- `bitwarden-backup-ui`: interfaccia web sempre attiva (`restart: unless-stopped`) su `http://localhost:3000` (o la porta configurata in `UI_PORT`) collegata allo stesso volume `data:/backups`.
+
+Immagine Docker dedicata della UI: `ghcr.io/imlollotv/bitwarden-backup-ui:latest` (build locale da `./ui/Dockerfile`).
 
 ### n8n
 

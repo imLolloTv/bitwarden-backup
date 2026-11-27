@@ -1,0 +1,11 @@
+{
+  "name": "bitwarden-backup-ui",
+  "version": "1.0.0",
+  "description": "Web UI per la gestione, verifica e ispezione dei backup di Bitwarden",
+  "type": "module",
+  "scripts": {
+    "start": "bun run server.ts",
+    "dev": "bun --watch server.ts",
+    "test": "bun test"
+  }
+}

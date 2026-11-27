@@ -84,7 +84,7 @@ code,
 /* Skip link */
 .skip-link {
   position: fixed;
-  top: -100px;
+  top: 12px;
   left: 16px;
   z-index: 100;
   padding: 8px 14px;
@@ -95,8 +95,13 @@ code,
   text-decoration: none;
 }
 
-.skip-link:focus {
-  top: 12px;
+.skip-link:not(:focus-visible) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .container {

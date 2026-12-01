@@ -25,6 +25,8 @@ Backup automatico e sicuro del vault Bitwarden in container Docker, con crittogr
 | `BW_SERVER` | No | URL del server Bitwarden (default: `https://vault.bitwarden.com`) |
 | `ENCRYPTION_KEY` | No | Chiave per crittografia AES-256 del backup (se omessa, backup in chiaro) |
 | `WEBHOOK_URL` | No | URL del webhook per notifiche (POST JSON con `status`, `message`, `date`) |
+| `MAX_RETRIES` | No | Numero massimo di tentativi per login, Secret Manager, unlock e sync (default: `3`) |
+| `RETRY_DELAY` | No | Attesa iniziale in secondi tra i tentativi con backoff esponenziale (default: `10`) |
 | `UI_PORT` | No | Porta host della Web UI (default: `3000`) |
 | `UI_USERNAME` | No | Utente per accedere alla Web UI (default: `admin`) |
 | `UI_PASSWORD` | No | Password per proteggere la Web UI (se vuota, accesso libero) |
